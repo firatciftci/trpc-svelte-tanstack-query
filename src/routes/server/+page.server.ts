@@ -1,3 +1,4 @@
+import { noop } from "@tanstack/svelte-query";
 import { dehydrateUnsent } from "#lib/index.js";
 import type { PageServerLoad } from "./$types";
 
@@ -6,10 +7,10 @@ export const load: PageServerLoad = async ({
   parent,
 }) => {
   await parent();
-  void queryClient.prefetchQuery(trpc.slow.queryOptions());
-  await Promise.all([
-    queryClient.prefetchQuery(trpc.layoutInfo.queryOptions()),
-    queryClient.prefetchQuery(trpc.greeting.queryOptions({ name: "server" })),
+  void queryClient.query(trpc.slow.queryOptions()).catch(noop);
+  await Promise.allSettled([
+    queryClient.query(trpc.layoutInfo.queryOptions()),
+    queryClient.query(trpc.greeting.queryOptions({ name: "server" })),
   ]);
   return { pageState: dehydrateUnsent(queryClient) };
 };

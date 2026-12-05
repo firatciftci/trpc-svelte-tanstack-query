@@ -8,7 +8,7 @@ export const load: PageLoad = async ({ fetch, parent }) => {
     client: createDemoClient(fetch),
     queryClient,
   });
-  await queryClient.prefetchQuery(
-    trpc.greeting.queryOptions({ name: "universal" }),
-  );
+  try {
+    await queryClient.query(trpc.greeting.queryOptions({ name: "universal" }));
+  } catch {}
 };

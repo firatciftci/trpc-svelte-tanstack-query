@@ -1,6 +1,10 @@
 import type { TRPCLink } from "@trpc/client";
 import { QueryClient, QueryObserver } from "@tanstack/svelte-query";
-import { createTRPCClient, httpBatchStreamLink } from "@trpc/client";
+import {
+  createTRPCClient,
+  httpBatchStreamLink,
+  routerType,
+} from "@trpc/client";
 import { initTRPC } from "@trpc/server";
 import { observable } from "@trpc/server/observable";
 import { describe, expect, it, vi } from "vitest";
@@ -86,7 +90,8 @@ function testContext() {
       );
 
   const resource = createServerResource(appRouter);
-  const client = createTRPCClient<typeof appRouter>({
+  const client = createTRPCClient({
+    router: routerType<typeof appRouter>(),
     links: [recordLink, httpBatchStreamLink({ url: resource.httpUrl })],
   });
   const trpc = createTRPCOptionsProxy({
@@ -201,9 +206,9 @@ describe("a query that streams", () => {
     await using t = testContext();
     const first = new QueryClient();
     const second = new QueryClient();
-    const fetchingFirst = first.fetchQuery(t.options);
+    const fetchingFirst = first.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
-    const fetchingSecond = second.fetchQuery(t.options);
+    const fetchingSecond = second.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(2));
     const callFirst = callAt(t.calls, 0);
     const callSecond = callAt(t.calls, 1);
@@ -227,9 +232,9 @@ describe("a query that streams", () => {
     await using t = testContext();
     const first = new QueryClient();
     const second = new QueryClient();
-    const fetchingFirst = first.fetchQuery(t.options);
+    const fetchingFirst = first.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
-    const fetchingSecond = second.fetchQuery(t.options);
+    const fetchingSecond = second.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(2));
     const callFirst = callAt(t.calls, 0);
     const callSecond = callAt(t.calls, 1);
@@ -248,10 +253,7 @@ describe("a query that streams", () => {
 
   it("a query with its own queryHash gets its whole stream", async () => {
     await using t = testContext();
-    const fetching = t.queryClient.fetchQuery({
-      ...t.options,
-      queryHash: "mine",
-    });
+    const fetching = t.queryClient.query({ ...t.options, queryHash: "mine" });
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
     const call = callAt(t.calls, 0);
     call.answer();
@@ -269,10 +271,10 @@ describe("a query that streams", () => {
 
   it("a query with its own queryHash removed before it streams stops its stream", async () => {
     await using t = testContext();
-    const fetchingAtHash = t.queryClient.fetchQuery(t.options);
+    const fetchingAtHash = t.queryClient.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
     const fetchingOwn = t.queryClient
-      .fetchQuery({ ...t.options, queryHash: "mine" })
+      .query({ ...t.options, queryHash: "mine" })
       .catch(() => "cancelled");
     await vi.waitFor(() => expect(t.calls).toHaveLength(2));
     const callAtHash = callAt(t.calls, 0);
@@ -294,14 +296,12 @@ describe("a query that streams", () => {
   it("an older request that answers after removeQueries stays out of the new query", async () => {
     await using t = testContext();
     const fetchingOlder = t.queryClient
-      .fetchQuery(t.options)
+      .query(t.options)
       .catch(() => "cancelled");
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
 
     t.queryClient.removeQueries({ queryKey: t.options.queryKey });
-    const fetchingNewer = t.queryClient.fetchQuery(
-      t.trpc.stream.queryOptions(),
-    );
+    const fetchingNewer = t.queryClient.query(t.trpc.stream.queryOptions());
     await vi.waitFor(() => expect(t.calls).toHaveLength(2));
     const older = callAt(t.calls, 0);
     const newer = callAt(t.calls, 1);
@@ -322,14 +322,12 @@ describe("a query that streams", () => {
   it("an older request that answers after clear stays out of the new query", async () => {
     await using t = testContext();
     const fetchingOlder = t.queryClient
-      .fetchQuery(t.options)
+      .query(t.options)
       .catch(() => "cancelled");
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
 
     t.queryClient.clear();
-    const fetchingNewer = t.queryClient.fetchQuery(
-      t.trpc.stream.queryOptions(),
-    );
+    const fetchingNewer = t.queryClient.query(t.trpc.stream.queryOptions());
     await vi.waitFor(() => expect(t.calls).toHaveLength(2));
     const older = callAt(t.calls, 0);
     const newer = callAt(t.calls, 1);
@@ -361,7 +359,7 @@ describe("a query that streams", () => {
 
   it("the current stream failing reports its error", async () => {
     await using t = testContext();
-    const fetching = t.queryClient.fetchQuery(t.options);
+    const fetching = t.queryClient.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
     const call = callAt(t.calls, 0);
     call.answer();
@@ -471,7 +469,7 @@ describe("a query that streams", () => {
 
   it("a query with its own queryKeyHashFn gets its whole stream", async () => {
     await using t = testContext();
-    const fetching = t.queryClient.fetchQuery({
+    const fetching = t.queryClient.query({
       ...t.options,
       queryKeyHashFn: () => "custom-hash",
     });
@@ -490,7 +488,7 @@ describe("a query that streams", () => {
     await using t = testContext();
     t.queryClient.setQueryData(t.options.queryKey, ["other"]);
     const queryClient = new QueryClient();
-    const fetching = queryClient.fetchQuery(t.options);
+    const fetching = queryClient.query(t.options);
     await vi.waitFor(() => expect(t.calls).toHaveLength(1));
     const call = callAt(t.calls, 0);
     call.answer();

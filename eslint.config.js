@@ -33,17 +33,7 @@ export default antfu({
             {
               from: "package",
               package: "@tanstack/query-core",
-              name: [
-                "direction",
-                "ensureInfiniteQueryData",
-                "ensureQueryData",
-                "fetchInfiniteQuery",
-                "FetchInfiniteQueryOptions",
-                "fetchQuery",
-                "FetchQueryOptions",
-                "prefetchInfiniteQuery",
-                "prefetchQuery",
-              ],
+              name: "direction",
             },
           ],
         },

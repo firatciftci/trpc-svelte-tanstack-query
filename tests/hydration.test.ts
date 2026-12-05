@@ -3,6 +3,7 @@ import {
   defaultShouldDehydrateQuery,
   hydrate,
   MutationObserver,
+  noop,
   QueryClient,
 } from "@tanstack/svelte-query";
 import { initTRPC, TRPCError } from "@trpc/server";
@@ -89,25 +90,29 @@ describe("dehydrateUnsent", () => {
     const server = makeServer(resource);
 
     const a = server.trpc.post.byDay.queryKey({ day: new Date("2026-01-01") });
-    void server.queryClient.prefetchQuery(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    void server.queryClient
+      .query(
+        server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      )
+      .catch(noop);
     const outer = dehydrateUnsent(server.queryClient);
     expect(outer.queries).toHaveLength(1);
     expect(outer.queries[0]?.state.status).toBe("pending");
 
-    await server.queryClient.ensureQueryData(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
-    );
+    await server.queryClient.query({
+      ...server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
+      staleTime: "static",
+    });
     const inner = dehydrateUnsent(server.queryClient);
     expect(inner.queries).toHaveLength(1);
     expect(inner.queries[0]?.queryKey).toEqual(
       server.trpc.post.byDay.queryKey({ day: new Date("2026-01-02") }),
     );
 
-    await server.queryClient.ensureQueryData(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    await server.queryClient.query({
+      ...server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      staleTime: "static",
+    });
     expect(server.queryClient.getQueryState(a)?.status).toBe("success");
     expect(dehydrateUnsent(server.queryClient).queries).toEqual([]);
   });
@@ -119,11 +124,11 @@ describe("dehydrateUnsent", () => {
       day: new Date("2026-01-01"),
     });
 
-    await server.queryClient.ensureQueryData(opts);
+    await server.queryClient.query({ ...opts, staleTime: "static" });
     expect(hashes(dehydrateUnsent(server.queryClient))).toHaveLength(1);
 
     await new Promise((resolve) => setTimeout(resolve, 2));
-    await server.queryClient.fetchQuery({ ...opts, staleTime: 0 });
+    await server.queryClient.query({ ...opts, staleTime: 0 });
     const resent = dehydrateUnsent(server.queryClient);
     expect(resent.queries).toHaveLength(1);
     expect(
@@ -142,14 +147,17 @@ describe("dehydrateUnsent", () => {
       },
     });
 
-    void server.queryClient.prefetchQuery(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    void server.queryClient
+      .query(
+        server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      )
+      .catch(noop);
     expect(dehydrateUnsent(server.queryClient).queries).toEqual([]);
 
-    await server.queryClient.ensureQueryData(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    await server.queryClient.query({
+      ...server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      staleTime: "static",
+    });
     expect(dehydrateUnsent(server.queryClient).queries).toHaveLength(1);
   });
 
@@ -157,12 +165,14 @@ describe("dehydrateUnsent", () => {
     await using resource = createResource();
     const first = makeServer(resource);
     const second = makeServer(resource);
-    await first.queryClient.ensureQueryData(
-      first.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
-    await second.queryClient.ensureQueryData(
-      second.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    await first.queryClient.query({
+      ...first.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      staleTime: "static",
+    });
+    await second.queryClient.query({
+      ...second.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      staleTime: "static",
+    });
 
     expect(dehydrateUnsent(first.queryClient).queries).toHaveLength(1);
     expect(dehydrateUnsent(second.queryClient).queries).toHaveLength(1);
@@ -175,9 +185,9 @@ describe("dehydrateUnsent", () => {
       day: new Date("2026-01-01"),
     });
 
-    void server.queryClient.prefetchQuery(opts);
+    void server.queryClient.query(opts).catch(noop);
     expect(dehydrateUnsent(server.queryClient).queries).toHaveLength(1);
-    await server.queryClient.ensureQueryData(opts);
+    await server.queryClient.query({ ...opts, staleTime: "static" });
     expect(dehydrateUnsent(server.queryClient).queries).toEqual([]);
 
     await new Promise((resolve) => setTimeout(resolve, 2));
@@ -216,13 +226,16 @@ describe("dehydrateUnsent", () => {
     await using resource = createResource();
     const server = makeServer(resource);
 
-    void server.queryClient.prefetchQuery(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
+    void server.queryClient
+      .query(
+        server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      )
+      .catch(noop);
     const outerState = dehydrateUnsent(server.queryClient);
-    await server.queryClient.ensureQueryData(
-      server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
-    );
+    await server.queryClient.query({
+      ...server.trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
+      staleTime: "static",
+    });
     const innerState = dehydrateUnsent(server.queryClient);
 
     const browser = resource.queryClient;
@@ -230,12 +243,14 @@ describe("dehydrateUnsent", () => {
     hydrate(browser, innerState);
 
     const trpc = resource.optionsProxyClient;
-    const first = await browser.ensureQueryData(
-      trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
-    );
-    const second = await browser.ensureQueryData(
-      trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
-    );
+    const first = await browser.query({
+      ...trpc.post.byDay.queryOptions({ day: new Date("2026-01-01") }),
+      staleTime: "static",
+    });
+    const second = await browser.query({
+      ...trpc.post.byDay.queryOptions({ day: new Date("2026-01-02") }),
+      staleTime: "static",
+    });
 
     expect(first.title).toBe("Posts on 2026-01-01");
     expect(first.fetchedAt).toBeInstanceOf(Date);
@@ -248,10 +263,9 @@ describe("dehydrateUnsent", () => {
     await using resource = createResource();
     const server = makeServer(resource);
 
-    void server.queryClient.prefetchQuery({
-      ...server.trpc.post.missing.queryOptions(),
-      retry: false,
-    });
+    void server.queryClient
+      .query({ ...server.trpc.post.missing.queryOptions(), retry: false })
+      .catch(noop);
     const state = dehydrateUnsent(server.queryClient);
     expect(state.queries).toHaveLength(1);
 

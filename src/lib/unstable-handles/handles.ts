@@ -1,13 +1,19 @@
 import type {
-  FetchInfiniteQueryOptions,
-  FetchQueryOptions,
   GetNextPageParamFunction,
+  InfiniteQueryExecuteOptions,
   Query,
   QueryClient,
+  QueryExecuteOptions,
   QueryFunction,
   QueryKey,
+  QueryObserverOptions,
 } from "@tanstack/svelte-query";
-import { CancelledError, hashKey, skipToken } from "@tanstack/svelte-query";
+import {
+  CancelledError,
+  hashKey,
+  noop,
+  skipToken,
+} from "@tanstack/svelte-query";
 import { isTRPCClientError } from "@trpc/client";
 import { BROWSER, DEV } from "esm-env";
 import type {
@@ -106,8 +112,8 @@ export type AnyTRPCHandle = {
 };
 
 /**
-How `loadHandles` starts an entry's query, named after the `QueryClient` method it calls: `prefetchQuery`,
-`fetchQuery`, or `ensureQueryData`.
+How `loadHandles` starts an entry's query: `prefetch` starts it without waiting, `fetch` waits for data that isn't
+stale, and `ensure` waits only when the cache has no data.
 */
 export type TRPCEntryKind = "prefetch" | "fetch" | "ensure";
 
@@ -225,7 +231,7 @@ Options for an entry.
 export interface TRPCEntryOptions
   extends
     Pick<
-      FetchQueryOptions,
+      QueryExecuteOptions,
       "staleTime" | "retry" | "retryDelay" | "gcTime" | "meta"
     >,
     TRPCQueryBaseOptions {}
@@ -293,6 +299,9 @@ type ProcedureOptions = {
   queryFn?: unknown;
   enabled?: unknown;
   initialPageParam?: unknown;
+  getNextPageParam?: unknown;
+  staleTime?: unknown;
+  retry?: unknown;
 };
 
 type UntypedProxy = {
@@ -384,51 +393,54 @@ function readEntry(key: string, entry: unknown): EntryState {
   return state;
 }
 
+async function execute(
+  queryClient: QueryClient,
+  type: HandleType,
+  options: ProcedureOptions,
+): Promise<unknown> {
+  return type === "infinite"
+    ? queryClient.infiniteQuery(
+        options as InfiniteQueryExecuteOptions<
+          unknown,
+          unknown,
+          unknown,
+          QueryKey,
+          unknown
+        >,
+      )
+    : queryClient.query(
+        options as QueryExecuteOptions<
+          unknown,
+          unknown,
+          unknown,
+          unknown,
+          QueryKey
+        >,
+      );
+}
+
 async function startEntry(
   queryClient: QueryClient,
   state: EntryState,
 ): Promise<unknown> {
-  if (state.type === "infinite") {
-    const options = state.options as FetchInfiniteQueryOptions<
-      unknown,
-      unknown,
-      unknown,
-      QueryKey,
-      unknown
-    >;
-    switch (state.kind) {
-      case "prefetch": {
-        return queryClient.prefetchInfiniteQuery(options);
-      }
-      case "ensure": {
-        return queryClient.ensureInfiniteQueryData({
-          ...options,
-          revalidateIfStale: true,
-        });
-      }
-      case "fetch": {
-        return queryClient.fetchInfiniteQuery(options);
-      }
-    }
-  }
-  const options = state.options as FetchQueryOptions<
-    unknown,
-    unknown,
-    unknown,
-    QueryKey
-  >;
+  const { type, options } = state;
   switch (state.kind) {
     case "prefetch": {
-      return queryClient.prefetchQuery(options);
+      try {
+        await execute(queryClient, type, options);
+      } catch {}
+      return;
     }
     case "ensure": {
-      return queryClient.ensureQueryData({
+      const data = execute(queryClient, type, {
         ...options,
-        revalidateIfStale: true,
+        staleTime: "static",
       });
+      void execute(queryClient, type, options).catch(noop);
+      return data;
     }
     case "fetch": {
-      return queryClient.fetchQuery(options);
+      return execute(queryClient, type, options);
     }
   }
 }
@@ -582,22 +594,17 @@ function refetchRejectedHydration(
       ) {
         return;
       }
-      const defaulted = queryClient.defaultQueryOptions(
-        options as FetchQueryOptions<unknown, unknown, unknown, QueryKey>,
+      const { retry = 3 } = queryClient.defaultQueryOptions(
+        options as QueryObserverOptions<
+          unknown,
+          unknown,
+          unknown,
+          unknown,
+          QueryKey
+        >,
       );
       try {
-        await (type === "infinite"
-          ? queryClient.fetchInfiniteQuery({
-              ...(options as FetchInfiniteQueryOptions<
-                unknown,
-                unknown,
-                unknown,
-                QueryKey,
-                unknown
-              >),
-              retry: defaulted.retry ?? 3,
-            })
-          : query.fetch(defaulted));
+        await execute(queryClient, type, { ...options, retry });
       } catch {}
     }
   })();
@@ -771,8 +778,8 @@ export async function loadHandlesSettled<
 }
 
 /**
-An entry for `loadHandles()` that starts the query without waiting, like `queryClient.prefetchQuery`. It never makes
-the load reject: errors surface where the handle is read.
+An entry for `loadHandles()` that starts the query without waiting, like `queryClient.query(options).catch(noop)`. It
+never makes the load reject: errors surface where the handle is read.
 */
 export function prefetchEntry<TDef extends ResolverDef>(
   procedure: DecorateQueryProcedure<TDef>,
@@ -794,8 +801,8 @@ export function prefetchEntry(
 }
 
 /**
-An entry for `loadHandles()` that waits for fresh data, like `queryClient.fetchQuery`: cached data is used only if
-it isn't stale. The load rejects if the request fails.
+An entry for `loadHandles()` that waits for fresh data, like `queryClient.query`: cached data is used only if it
+isn't stale. The load rejects if the request fails.
 */
 export function fetchEntry<TDef extends ResolverDef>(
   procedure: DecorateQueryProcedure<TDef>,
@@ -818,8 +825,8 @@ export function fetchEntry(
 
 /**
 An entry for `loadHandles()` that uses any cached data, even stale, like
-`queryClient.ensureQueryData({ revalidateIfStale: true })`. It fetches and waits only when the cache has no data, and
-the load rejects if that request fails.
+`queryClient.query({ ...options, staleTime: "static" })`, and refetches stale data in the background. It fetches and
+waits only when the cache has no data, and the load rejects if that request fails.
 */
 export function ensureEntry<TDef extends ResolverDef>(
   procedure: DecorateQueryProcedure<TDef>,

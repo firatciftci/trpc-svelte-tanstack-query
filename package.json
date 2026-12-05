@@ -64,7 +64,7 @@
     "release": "bumpp"
   },
   "peerDependencies": {
-    "@tanstack/svelte-query": "^6.3.11",
+    "@tanstack/svelte-query": "^6.4.7",
     "@trpc/client": "^11.28.0",
     "@trpc/server": "^11.28.0",
     "svelte": "^5.25.0",

@@ -78,11 +78,28 @@ describe("infiniteQueryOptions types", () => {
       ),
     );
 
-    const fetched = await queryClient.fetchInfiniteQuery(queryOptions);
+    const fetched = await queryClient.infiniteQuery(queryOptions);
     expectTypeOf(fetched).toExtend<{
       pages: Array<Page>;
       pageParams: Array<number | null>;
     }>();
+  });
+
+  test("infiniteQuery applies select", async () => {
+    const queryClient = new QueryClient();
+    const selected = await queryClient.infiniteQuery(
+      trpc.post.list.infiniteQueryOptions(
+        {},
+        {
+          getNextPageParam: (lastPage) => lastPage.next,
+          select: (data) => ({
+            ...data,
+            pages: data.pages.map((page) => page.items.length),
+          }),
+        },
+      ),
+    );
+    expectTypeOf(selected).toEqualTypeOf<InfiniteData<number, number | null>>();
   });
 
   test("regression #6701: getNextPageParam is mandatory", () => {

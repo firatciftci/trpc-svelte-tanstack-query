@@ -4,6 +4,8 @@ import type { LayoutServerLoad } from "./$types";
 export const load: LayoutServerLoad = async ({
   locals: { queryClient, trpc },
 }) => {
-  await queryClient.prefetchQuery(trpc.layoutInfo.queryOptions());
+  try {
+    await queryClient.query(trpc.layoutInfo.queryOptions());
+  } catch {}
   return { layoutState: dehydrateUnsent(queryClient) };
 };

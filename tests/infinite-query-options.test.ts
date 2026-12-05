@@ -79,7 +79,7 @@ describe("infiniteQueryOptions", () => {
       observer.getCurrentResult().data?.pages.map((page) => page.items),
     ).toEqual([["1"], ["2"]]);
 
-    const fetched = await queryClient.fetchInfiniteQuery(queryOptions);
+    const fetched = await queryClient.infiniteQuery(queryOptions);
     expect(fetched.pages.map((page) => page.items)).toEqual([["1"], ["2"]]);
     unsubscribe();
   });
@@ -141,7 +141,7 @@ describe("infiniteQueryOptions", () => {
       ctx.queryClient.getQueryData(queryOptions.queryKey)?.pages[0],
     ).toEqual({ items: ["1"], next: 1 });
 
-    const fetched = await ctx.queryClient.fetchInfiniteQuery(queryOptions);
+    const fetched = await ctx.queryClient.infiniteQuery(queryOptions);
     expect(fetched.pageParams).toEqual([undefined, 1]);
     unsubscribe();
   });
@@ -155,7 +155,7 @@ describe("infiniteQueryOptions", () => {
       { initialCursor: 2, getNextPageParam: (lastPage) => lastPage.next },
     );
     expect(options.initialPageParam).toBe(2);
-    const data = await ctx.queryClient.fetchInfiniteQuery(options);
+    const data = await ctx.queryClient.infiniteQuery(options);
     expect(data.pages).toEqual([{ items: ["3"], next: 3 }]);
   });
 
@@ -203,7 +203,7 @@ describe("infiniteQueryOptions", () => {
     await using ctx = testContext();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    const data = await ctx.queryClient.fetchInfiniteQuery({
+    const data = await ctx.queryClient.infiniteQuery({
       ...ctx.optionsProxyServer.post.list.infiniteQueryOptions(
         {},
         { getNextPageParam: (lastPage) => lastPage.next },

@@ -131,9 +131,7 @@ describe.each(["user-123", undefined])(
       );
       expect(options.trpc.path).toBe("post.byId");
 
-      await expect(ctx.queryClient.fetchQuery(options)).resolves.toBe(
-        "__result",
-      );
+      await expect(ctx.queryClient.query(options)).resolves.toBe("__result");
       expect(ctx.linkSpy.up.mock.calls[0]?.[0].context).toMatchObject(context);
     });
 
@@ -141,7 +139,7 @@ describe.each(["user-123", undefined])(
       await using ctx = testContext(keyPrefix);
       const trpc = ctx.optionsProxyClient;
 
-      const data = await ctx.queryClient.fetchQuery(
+      const data = await ctx.queryClient.query(
         trpc.post.byIdWithSerializable.queryOptions({ id: "1" }),
       );
       const anyString: unknown = expect.any(String);
@@ -213,7 +211,7 @@ describe.each(["user-123", undefined])(
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       await using ctx = testContext(keyPrefix);
 
-      const post = await ctx.queryClient.fetchQuery(
+      const post = await ctx.queryClient.query(
         ctx.optionsProxyServer.post.byId.queryOptions({ id: "1" }),
       );
 

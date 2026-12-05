@@ -516,9 +516,10 @@ describe("runtime", () => {
       queryClient: resource.queryClient,
       keyPrefix: "app",
     });
-    const data = await resource.queryClient.ensureQueryData(
-      fromHandle(browserTrpc, handle),
-    );
+    const data = await resource.queryClient.query({
+      ...fromHandle(browserTrpc, handle),
+      staleTime: "static",
+    });
     expect(data).toEqual({ id: "1", title: "Post 1" });
     expect(resource.calls).toHaveBeenCalledTimes(1);
   });
@@ -551,7 +552,7 @@ describe("runtime", () => {
     expect(viewer).toEqual({ queryKey: [["viewer"], { type: "query" }] });
     expect(data.viewer).toEqual({ name: "KATT" });
     await expect(
-      resource.queryClient.fetchQuery(fromHandle(trpc, viewer)),
+      resource.queryClient.query(fromHandle(trpc, viewer)),
     ).resolves.toEqual({ name: "KATT" });
   });
 

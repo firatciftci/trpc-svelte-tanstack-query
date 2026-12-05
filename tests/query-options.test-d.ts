@@ -106,15 +106,24 @@ describe("queryOptions types", () => {
     expectTypeOf(query.data).toEqualTypeOf<Post | typeof noPostSymbol>();
   });
 
-  test("fetchQuery and the cache infer the output", async () => {
+  test("query and the cache infer the output", async () => {
     const queryClient = new QueryClient();
     const options = trpc.post.byId.queryOptions({ id: "1" });
-    expectTypeOf(
-      await queryClient.fetchQuery(options),
-    ).toEqualTypeOf<"__result">();
+    expectTypeOf(await queryClient.query(options)).toEqualTypeOf<"__result">();
     expectTypeOf(queryClient.getQueryData(options.queryKey)).toEqualTypeOf<
       "__result" | undefined
     >();
+  });
+
+  test("query applies select", async () => {
+    const queryClient = new QueryClient();
+    const selected = await queryClient.query(
+      trpc.post.byId.queryOptions(
+        { id: "1" },
+        { select: (data) => data.length },
+      ),
+    );
+    expectTypeOf(selected).toEqualTypeOf<number>();
   });
 
   test("the query key follows the keyPrefix feature flag", () => {

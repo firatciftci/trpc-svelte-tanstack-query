@@ -72,7 +72,7 @@ and pages each send only what they added.
 @example
 ```ts
 export const load = async ({ locals: { trpc, queryClient }, params }) => {
-  await queryClient.prefetchQuery(trpc.post.byId.queryOptions({ id: params.id }));
+  await queryClient.query(trpc.post.byId.queryOptions({ id: params.id })).catch(noop);
   return { dehydratedState: dehydrateUnsent(queryClient) };
 };
 ```

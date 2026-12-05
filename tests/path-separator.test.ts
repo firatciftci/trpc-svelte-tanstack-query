@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/svelte-query";
-import { createTRPCClient, httpLink } from "@trpc/client";
+import { createTRPCClient, httpLink, routerType } from "@trpc/client";
 import { initTRPC } from "@trpc/server";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -21,7 +21,8 @@ describe("pathSeparator", () => {
 
     await using ctx = createServerResource(router);
     const urls: Array<string> = [];
-    const client = createTRPCClient<typeof router>({
+    const client = createTRPCClient({
+      router: routerType<typeof router>(),
       links: [
         httpLink({
           url: ctx.httpUrl,
@@ -47,9 +48,9 @@ describe("pathSeparator", () => {
     ]);
 
     expect(
-      await queryClient.fetchQuery(trpc.post.byId.queryOptions({ id: 1 })),
+      await queryClient.query(trpc.post.byId.queryOptions({ id: 1 })),
     ).toEqual({ id: 1 });
-    expect(await queryClient.fetchQuery(trpc["flat.key"].queryOptions())).toBe(
+    expect(await queryClient.query(trpc["flat.key"].queryOptions())).toBe(
       "flat",
     );
     expect(urls).toEqual(["/post~byId", "/flat~key"]);
