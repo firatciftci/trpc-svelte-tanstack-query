@@ -98,7 +98,7 @@ export type TRPCSubscriptionStatus =
 /**
 Fields shared by every `createSubscription` result.
 */
-export interface TRPCSubscriptionBaseResult<TOutput, TError> {
+interface TRPCSubscriptionBaseResult<TOutput, TError> {
   /**
   Where the subscription is in its lifecycle.
   */

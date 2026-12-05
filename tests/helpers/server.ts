@@ -15,6 +15,7 @@ import {
   httpBatchStreamLink,
   httpLink,
   httpSubscriptionLink,
+  routerType,
   splitLink,
   wsLink,
 } from "@trpc/client";
@@ -101,7 +102,8 @@ export function createServerResource<
 
   const linkSpy = { up: vi.fn<(op: Operation) => void>() };
 
-  const client = createTRPCClient<TRouter>({
+  const client = createTRPCClient({
+    router: routerType<TRouter>(),
     links: [
       () =>
         ({ op, next }) => {

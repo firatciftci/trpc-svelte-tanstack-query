@@ -34,7 +34,7 @@ export function createTRPCOptionsResult(value: {
   return { path: value.path.join(".") };
 }
 
-export function isPrefixedQueryKey(
+function isPrefixedQueryKey(
   queryKey: AnyTRPCQueryKey,
 ): queryKey is TRPCQueryKeyWithPrefix {
   return queryKey.length >= 3;

@@ -1,6 +1,6 @@
 import type { AnyTRPCRouter } from "@trpc/server";
 import { QueryClient } from "@tanstack/svelte-query";
-import { createTRPCClient, localLink } from "@trpc/client";
+import { createTRPCClient, localLink, routerType } from "@trpc/client";
 import type { FeatureFlags } from "#lib/index.js";
 import { createTRPCContext, createTRPCOptionsProxy } from "#lib/index.js";
 
@@ -15,8 +15,11 @@ export function createLocalResource<
   router: TRouter,
   opts?: { keyPrefix?: TKeyPrefix; queryClient?: QueryClient },
 ) {
-  const client = createTRPCClient<TRouter>({
-    links: [localLink({ router, createContext: async () => ({}) } as never)],
+  const client = createTRPCClient({
+    router: routerType<TRouter>(),
+    links: [
+      localLink<TRouter>({ router, createContext: async () => ({}) } as never),
+    ],
   });
   const queryClient =
     opts?.queryClient ??

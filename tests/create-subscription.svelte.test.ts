@@ -1,5 +1,5 @@
 import { QueryClient, skipToken } from "@tanstack/svelte-query";
-import { createTRPCClient, localLink } from "@trpc/client";
+import { createTRPCClient, localLink, routerType } from "@trpc/client";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { flushSync } from "svelte";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
@@ -286,7 +286,8 @@ describe("createSubscription", () => {
   it("reset() inside onComplete restarts the subscription", async () => {
     using ctx = getCtx();
     const contextState = { calls: 0, wait: Promise.resolve() };
-    const trpcClient = createTRPCClient<typeof ctx.router>({
+    const trpcClient = createTRPCClient({
+      router: routerType<typeof ctx.router>(),
       links: [
         localLink({
           router: ctx.router,
