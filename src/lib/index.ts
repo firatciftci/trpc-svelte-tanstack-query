@@ -1,4 +1,5 @@
 export type {
+  CreateTRPCContextOptions,
   CreateTRPCContextResult,
   SetTRPCContextOptions,
 } from "#lib/internals/context.js";

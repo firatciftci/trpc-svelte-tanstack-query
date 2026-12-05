@@ -9,7 +9,7 @@ import { initTRPC } from "@trpc/server";
 import { describe, expectTypeOf, test } from "vitest";
 import { z } from "zod";
 import type { TRPCOptionsProxy } from "#lib/index.js";
-import { createTRPCOptionsProxy } from "#lib/index.js";
+import { createTRPCContext, createTRPCOptionsProxy } from "#lib/index.js";
 
 const t = initTRPC.create();
 const _appRouter = t.router({
@@ -36,6 +36,7 @@ function createRetryClient() {
     ],
   });
 }
+type RetryClient = ReturnType<typeof createRetryClient>;
 
 function createPlainClient() {
   return createTRPCClient({
@@ -102,5 +103,66 @@ describe("trpc.context from the client's links", () => {
       { id: "1" },
       { trpc: { context: { anything: true } } },
     );
+  });
+});
+
+describe("createTRPCContext options", () => {
+  test("router: routerType<AppRouter>() matches the type argument form", () => {
+    const fromRouter = createTRPCContext({ router: routerType<AppRouter>() });
+    const _fromTypeArgument = createTRPCContext<AppRouter>();
+    expectTypeOf(fromRouter.useTRPC).returns.toEqualTypeOf<
+      ReturnType<typeof _fromTypeArgument.useTRPC>
+    >();
+    expectTypeOf(fromRouter.useTRPCClient).returns.toEqualTypeOf<
+      ReturnType<typeof _fromTypeArgument.useTRPCClient>
+    >();
+  });
+
+  test("client types useTRPCClient and trpc.context from the links", () => {
+    const { setTRPCContext, useTRPC, useTRPCClient } = createTRPCContext({
+      client: createRetryClient,
+    });
+    expectTypeOf(useTRPCClient).returns.toEqualTypeOf<RetryClient>();
+    expectTypeOf(setTRPCContext)
+      .parameter(0)
+      .toHaveProperty("trpcClient")
+      .toEqualTypeOf<RetryClient>();
+    useTRPC().post.byId.queryOptions(
+      { id: "1" },
+      { trpc: { context: { retry: () => false } } },
+    );
+    useTRPC().post.byId.queryOptions(
+      { id: "1" },
+      // @ts-expect-error retryLink reads a function
+      { trpc: { context: { retry: 5 } } },
+    );
+  });
+
+  test("a client instance works like the function that creates it", () => {
+    const fromInstance = createTRPCContext({ client: createRetryClient() });
+    expectTypeOf(
+      fromInstance.useTRPCClient,
+    ).returns.toEqualTypeOf<RetryClient>();
+  });
+
+  test("keyPrefix: true makes setTRPCContext take the prefix", () => {
+    const prefixed = createTRPCContext({
+      router: routerType<AppRouter>(),
+      keyPrefix: true,
+    });
+    expectTypeOf(prefixed.useTRPC).returns.toEqualTypeOf<
+      TRPCOptionsProxy<AppRouter, { keyPrefix: true }>
+    >();
+    expectTypeOf<{
+      trpcClient: ReturnType<typeof createPlainClient>;
+    }>().not.toExtend<Parameters<typeof prefixed.setTRPCContext>[0]>();
+  });
+
+  test("router and client are exclusive", () => {
+    createTRPCContext({
+      // @ts-expect-error pass one or the other
+      router: routerType<AppRouter>(),
+      client: createRetryClient,
+    });
   });
 });
