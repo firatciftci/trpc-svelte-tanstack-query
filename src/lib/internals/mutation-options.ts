@@ -9,6 +9,7 @@ import type {
   AnyTRPCMutationKey,
   DistributiveOmit,
   FeatureFlags,
+  inferResolverDefContext,
   KeyPrefixOptions,
   MaybePromise,
   ResolverDef,
@@ -31,11 +32,12 @@ type TRPCMutationOptionsIn<
   TOutput,
   TContext,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 > = DistributiveOmit<
   CreateMutationOptions<TOutput, TError, TInput, TContext>,
   ReservedOptions
 > &
-  TRPCQueryBaseOptions &
+  TRPCQueryBaseOptions<TLinkContext> &
   Partial<KeyPrefixOptions<TFeatureFlags>>;
 
 interface TRPCMutationOptionsOut<
@@ -64,7 +66,8 @@ export interface TRPCMutationOptions<
       TRPCClientErrorLike<TDef>,
       TDef["output"],
       TContext,
-      TFeatureFlags
+      TFeatureFlags,
+      inferResolverDefContext<TDef>
     >,
   ): TRPCMutationOptionsOut<
     TDef["input"],

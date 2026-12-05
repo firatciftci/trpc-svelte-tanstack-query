@@ -16,6 +16,7 @@ import type {
   CoerceAsyncIterableToArray,
   DistributiveOmit,
   FeatureFlags,
+  inferResolverDefContext,
   ResolverDef,
   TRPCQueryBaseOptions,
   TRPCQueryKey,
@@ -29,7 +30,7 @@ import {
   unwrapLazyArg,
 } from "#lib/internals/utils.js";
 
-export type UnusedSkipTokenOptions<
+type UnusedSkipTokenOptions<
   TQueryFnData = unknown,
   TError = Error,
   TData = TQueryFnData,
@@ -56,6 +57,7 @@ interface UndefinedTRPCQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 >
   extends
     DistributiveOmit<
@@ -67,7 +69,7 @@ interface UndefinedTRPCQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {}
+    TRPCQueryBaseOptions<TLinkContext> {}
 
 interface UndefinedTRPCQueryOptionsOut<
   TQueryFnData,
@@ -95,6 +97,7 @@ interface DefinedTRPCQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 >
   extends
     DistributiveOmit<
@@ -106,9 +109,9 @@ interface DefinedTRPCQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {}
+    TRPCQueryBaseOptions<TLinkContext> {}
 
-export interface DefinedTRPCQueryOptionsOut<
+interface DefinedTRPCQueryOptionsOut<
   TQueryFnData,
   TData,
   TError,
@@ -134,6 +137,7 @@ export interface UnusedSkipTokenTRPCQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 >
   extends
     DistributiveOmit<
@@ -145,7 +149,7 @@ export interface UnusedSkipTokenTRPCQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {}
+    TRPCQueryBaseOptions<TLinkContext> {}
 
 export interface UnusedSkipTokenTRPCQueryOptionsOut<
   TQueryFnData,
@@ -169,7 +173,7 @@ export interface UnusedSkipTokenTRPCQueryOptionsOut<
 }
 
 /**
-The `queryOptions` helper on a query procedure. Returns options for `createQuery`, `queryClient.prefetchQuery`, and so on.
+The `queryOptions` helper on a query procedure. Returns options for `createQuery`, `queryClient.query`, and so on.
 */
 export interface TRPCQueryOptions<
   TDef extends ResolverDef,
@@ -181,7 +185,8 @@ export interface TRPCQueryOptions<
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TFeatureFlags
+      TFeatureFlags,
+      inferResolverDefContext<TDef>
     >,
   ): DefinedTRPCQueryOptionsOut<
     TQueryFnData,
@@ -195,7 +200,8 @@ export interface TRPCQueryOptions<
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TFeatureFlags
+      TFeatureFlags,
+      inferResolverDefContext<TDef>
     >,
   ): UnusedSkipTokenTRPCQueryOptionsOut<
     TQueryFnData,
@@ -209,7 +215,8 @@ export interface TRPCQueryOptions<
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TFeatureFlags
+      TFeatureFlags,
+      inferResolverDefContext<TDef>
     >,
   ): UndefinedTRPCQueryOptionsOut<
     TQueryFnData,
@@ -220,9 +227,27 @@ export interface TRPCQueryOptions<
 }
 
 type AnyTRPCQueryOptionsIn<TFeatureFlags extends FeatureFlags> =
-  | DefinedTRPCQueryOptionsIn<unknown, unknown, unknown, TFeatureFlags>
-  | UnusedSkipTokenTRPCQueryOptionsIn<unknown, unknown, unknown, TFeatureFlags>
-  | UndefinedTRPCQueryOptionsIn<unknown, unknown, unknown, TFeatureFlags>;
+  | DefinedTRPCQueryOptionsIn<
+      unknown,
+      unknown,
+      unknown,
+      TFeatureFlags,
+      Record<string, unknown>
+    >
+  | UnusedSkipTokenTRPCQueryOptionsIn<
+      unknown,
+      unknown,
+      unknown,
+      TFeatureFlags,
+      Record<string, unknown>
+    >
+  | UndefinedTRPCQueryOptionsIn<
+      unknown,
+      unknown,
+      unknown,
+      TFeatureFlags,
+      Record<string, unknown>
+    >;
 
 type AnyTRPCQueryOptionsOut<TFeatureFlags extends FeatureFlags> =
   | DefinedTRPCQueryOptionsOut<unknown, unknown, unknown, TFeatureFlags>

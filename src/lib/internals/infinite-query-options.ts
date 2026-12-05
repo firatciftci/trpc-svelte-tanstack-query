@@ -15,6 +15,7 @@ import type {
   DistributiveOmit,
   ExtractCursorType,
   FeatureFlags,
+  inferResolverDefContext,
   ResolverDef,
   TRPCInfiniteData,
   TRPCQueryBaseOptions,
@@ -27,7 +28,7 @@ import {
   isObject,
 } from "#lib/internals/utils.js";
 
-export type UnusedSkipTokenInfiniteOptions<
+type UnusedSkipTokenInfiniteOptions<
   TQueryFnData,
   TError = Error,
   TData = TQueryFnData,
@@ -75,6 +76,7 @@ interface UndefinedTRPCInfiniteQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 >
   extends
     DistributiveOmit<
@@ -87,7 +89,7 @@ interface UndefinedTRPCInfiniteQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {
+    TRPCQueryBaseOptions<TLinkContext> {
   initialCursor?: CursorOf<TInput>;
 }
 
@@ -124,6 +126,7 @@ interface DefinedTRPCInfiniteQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 >
   extends
     DistributiveOmit<
@@ -136,11 +139,11 @@ interface DefinedTRPCInfiniteQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {
+    TRPCQueryBaseOptions<TLinkContext> {
   initialCursor?: CursorOf<TInput>;
 }
 
-export interface DefinedTRPCInfiniteQueryOptionsOut<
+interface DefinedTRPCInfiniteQueryOptionsOut<
   TInput,
   TQueryFnData,
   TData,
@@ -173,6 +176,7 @@ export interface UnusedSkipTokenTRPCInfiniteQueryOptionsIn<
   TData,
   TError,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 >
   extends
     DistributiveOmit<
@@ -185,7 +189,7 @@ export interface UnusedSkipTokenTRPCInfiniteQueryOptionsIn<
       >,
       ReservedOptions
     >,
-    TRPCQueryBaseOptions {
+    TRPCQueryBaseOptions<TLinkContext> {
   initialCursor?: CursorOf<TInput>;
 }
 
@@ -217,7 +221,7 @@ export interface UnusedSkipTokenTRPCInfiniteQueryOptionsOut<
 }
 
 /**
-The `infiniteQueryOptions` helper on a query procedure. Returns options for `createInfiniteQuery`, `queryClient.prefetchInfiniteQuery`, and so on.
+The `infiniteQueryOptions` helper on a query procedure. Returns options for `createInfiniteQuery`, `queryClient.infiniteQuery`, and so on.
 */
 export interface TRPCInfiniteQueryOptions<TDef extends ResolverDef> {
   <TQueryFnData extends TDef["output"], TData = TQueryFnData>(
@@ -227,7 +231,8 @@ export interface TRPCInfiniteQueryOptions<TDef extends ResolverDef> {
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TDef["featureFlags"]
+      TDef["featureFlags"],
+      inferResolverDefContext<TDef>
     >,
   ): DefinedTRPCInfiniteQueryOptionsOut<
     TDef["input"],
@@ -243,7 +248,8 @@ export interface TRPCInfiniteQueryOptions<TDef extends ResolverDef> {
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TDef["featureFlags"]
+      TDef["featureFlags"],
+      inferResolverDefContext<TDef>
     >,
   ): UnusedSkipTokenTRPCInfiniteQueryOptionsOut<
     TDef["input"],
@@ -259,7 +265,8 @@ export interface TRPCInfiniteQueryOptions<TDef extends ResolverDef> {
       TQueryFnData,
       TData,
       ErrorOfDef<TDef>,
-      TDef["featureFlags"]
+      TDef["featureFlags"],
+      inferResolverDefContext<TDef>
     >,
   ): UndefinedTRPCInfiniteQueryOptionsOut<
     TDef["input"],
@@ -276,21 +283,24 @@ type AnyTRPCInfiniteQueryOptionsIn<TFeatureFlags extends FeatureFlags> =
       unknown,
       unknown,
       unknown,
-      TFeatureFlags
+      TFeatureFlags,
+      Record<string, unknown>
     >
   | UnusedSkipTokenTRPCInfiniteQueryOptionsIn<
       unknown,
       unknown,
       unknown,
       unknown,
-      TFeatureFlags
+      TFeatureFlags,
+      Record<string, unknown>
     >
   | UndefinedTRPCInfiniteQueryOptionsIn<
       unknown,
       unknown,
       unknown,
       unknown,
-      TFeatureFlags
+      TFeatureFlags,
+      Record<string, unknown>
     >;
 
 type AnyTRPCInfiniteQueryOptionsOut<TFeatureFlags extends FeatureFlags> =

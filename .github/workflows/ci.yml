@@ -88,7 +88,7 @@ jobs:
         run: npm install --global "$(node --print "require('./package.json').packageManager.split('+')[0]")"
 
       - name: Install the lowest supported tRPC and TanStack Svelte Query
-        run: pnpm add --save-dev --save-exact @trpc/client@11.28.0 @trpc/server@11.28.0 @tanstack/svelte-query@6.3.11
+        run: pnpm add --save-dev --save-exact @trpc/client@11.36.2 @trpc/server@11.36.2 @tanstack/svelte-query@6.4.7
 
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps chromium chromium-headless-shell

@@ -110,7 +110,7 @@ export interface DecorateInfiniteQueryProcedure<
   TDef extends ResolverDef,
 > extends TypeHelper<TDef> {
   /**
-  Type-safe options for `createInfiniteQuery`, `queryClient.prefetchInfiniteQuery`, and so on.
+  Type-safe options for `createInfiniteQuery`, `queryClient.infiniteQuery`, and so on.
   */
   infiniteQueryOptions: TRPCInfiniteQueryOptions<TDef>;
 
@@ -155,7 +155,7 @@ The helpers for a query procedure.
 export interface DecorateQueryProcedure<TDef extends ResolverDef>
   extends TypeHelper<TDef>, DecorateRouterKeyable<TDef["featureFlags"]> {
   /**
-  Type-safe options for `createQuery`, `queryClient.prefetchQuery`, and so on.
+  Type-safe options for `createQuery`, `queryClient.query`, and so on.
   */
   queryOptions: TRPCQueryOptions<TDef>;
 
@@ -232,27 +232,30 @@ type ProcedureDef<
   TRoot extends AnyTRPCRootTypes,
   TProcedure extends AnyTRPCProcedure,
   TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 > = {
   input: inferProcedureInput<TProcedure>;
   output: inferTransformedProcedureOutput<TRoot, TProcedure>;
   transformer: TRoot["transformer"];
   errorShape: inferProcedureErrorShape<TRoot, TProcedure>;
   featureFlags: TFeatureFlags;
+  linkContext: TLinkContext;
 };
 
-export type DecoratedRouterRecord<
+type DecoratedRouterRecord<
   TRoot extends AnyTRPCRootTypes,
   TRecord extends TRPCRouterRecord,
-  TFeatureFlags extends FeatureFlags = DefaultFeatureFlags,
+  TFeatureFlags extends FeatureFlags,
+  TLinkContext extends object,
 > = {
   [TKey in keyof TRecord]: TRecord[TKey] extends infer $Value
     ? $Value extends TRPCRouterRecord
-      ? DecoratedRouterRecord<TRoot, $Value, TFeatureFlags> &
+      ? DecoratedRouterRecord<TRoot, $Value, TFeatureFlags, TLinkContext> &
           DecorateRouterKeyable<TFeatureFlags>
       : $Value extends AnyTRPCProcedure
         ? DecorateProcedure<
             $Value["_def"]["type"],
-            ProcedureDef<TRoot, $Value, TFeatureFlags>
+            ProcedureDef<TRoot, $Value, TFeatureFlags, TLinkContext>
           >
         : never
     : never;
@@ -319,15 +322,18 @@ export type TRPCKeys<
 
 /**
 The object returned by `useTRPC()` and `createTRPCOptionsProxy`. It mirrors your router and has query, mutation,
-and subscription option helpers on each procedure.
+and subscription option helpers on each procedure. `TLinkContext` is the `context` the `trpc` options take: what the
+client's links read, when it was created with `router: routerType<AppRouter>()`.
 */
 export type TRPCOptionsProxy<
   TRouter extends AnyTRPCRouter,
   TFeatureFlags extends FeatureFlags = DefaultFeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 > = DecoratedRouterRecord<
   TRouter["_def"]["_config"]["$types"],
   TRouter["_def"]["record"],
-  TFeatureFlags
+  TFeatureFlags,
+  TLinkContext
 > &
   DecorateRouterKeyable<TFeatureFlags>;
 
@@ -367,11 +373,13 @@ Call procedures through a tRPC client.
 */
 export interface TRPCOptionsProxyOptionsExternal<
   TRouter extends AnyTRPCRouter,
+  TLinkContext extends object = Record<string, unknown>,
 > {
   /**
-  The tRPC client to call procedures with.
+  The tRPC client to call procedures with. A client created with `router: routerType<AppRouter>()` types the
+  `trpc.context` option from its links.
   */
-  client: TRPCUntypedClient<TRouter> | TRPCClient<TRouter>;
+  client: TRPCUntypedClient<TRouter> | TRPCClient<TRouter, TLinkContext>;
 }
 
 /**
@@ -380,10 +388,11 @@ Options for `createTRPCOptionsProxy`. Pass either `client`, or `router` and `ctx
 export type TRPCOptionsProxyOptions<
   TRouter extends AnyTRPCRouter,
   TFeatureFlags extends FeatureFlags = DefaultFeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 > = TRPCOptionsProxyOptionsBase<TFeatureFlags> &
   (
     | TRPCOptionsProxyOptionsInternal<TRouter>
-    | TRPCOptionsProxyOptionsExternal<TRouter>
+    | TRPCOptionsProxyOptionsExternal<TRouter, TLinkContext>
   );
 
 type KeyMethods =
@@ -447,32 +456,37 @@ function keyHelpers(opts: {
 type UntypedClient = TRPCUntypedClient<AnyTRPCRouter>;
 
 /**
-Creates the options proxy outside of Svelte context. Use it in `load` functions, in hooks, and on the server.
+Creates the options proxy outside of Svelte context. Use it in `load` functions, in hooks, and on the server. The
+router's type, and the `context` the client's links read, come from `client`.
 
 @example
 ```ts
-export const trpc = createTRPCOptionsProxy<AppRouter>({ client: trpcClient, queryClient });
+export const trpc = createTRPCOptionsProxy({ client: trpcClient, queryClient });
 ```
 */
 export function createTRPCOptionsProxy<
   TRouter extends AnyTRPCRouter,
   TFeatureFlags extends FeatureFlags = DefaultFeatureFlags,
+  TLinkContext extends object = Record<string, unknown>,
 >(
-  opts: TRPCOptionsProxyOptions<TRouter, TFeatureFlags>,
-): TRPCOptionsProxy<TRouter, TFeatureFlags> {
+  opts: TRPCOptionsProxyOptions<TRouter, TFeatureFlags, TLinkContext>,
+): TRPCOptionsProxy<TRouter, TFeatureFlags, TLinkContext> {
   const keyPrefix: string | undefined = opts.keyPrefix;
-  return createOptionsProxy<TRouter>({
+  return createOptionsProxy<TRouter, TLinkContext>({
     ...opts,
     keyPrefix,
-  }) as TRPCOptionsProxy<TRouter, TFeatureFlags>;
+  }) as TRPCOptionsProxy<TRouter, TFeatureFlags, TLinkContext>;
 }
 
-export function createOptionsProxy<TRouter extends AnyTRPCRouter>(
+export function createOptionsProxy<
+  TRouter extends AnyTRPCRouter,
+  TLinkContext extends object = Record<string, unknown>,
+>(
   opts: Omit<TRPCOptionsProxyOptionsBase, "keyPrefix"> & {
     keyPrefix: string | undefined;
   } & (
       | TRPCOptionsProxyOptionsInternal<TRouter>
-      | TRPCOptionsProxyOptionsExternal<TRouter>
+      | TRPCOptionsProxyOptionsExternal<TRouter, TLinkContext>
     ),
 ): unknown {
   const prefix = opts.keyPrefix;

@@ -1,7 +1,12 @@
 import type { QueryClient } from "@tanstack/svelte-query";
 import type { TRPCClientErrorLike } from "@trpc/client";
 import type { inferRouterError } from "@trpc/server";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import {
+  createTRPCClient,
+  httpBatchLink,
+  retryLink,
+  routerType,
+} from "@trpc/client";
 import { initTRPC } from "@trpc/server";
 import { describe, expectTypeOf, test } from "vitest";
 import { z } from "zod";
@@ -12,6 +17,7 @@ import type {
   TRPCMutationKeyWithoutPrefix,
   TRPCMutationKeyWithPrefix,
   TRPCOptionsProxy,
+  TRPCOptionsProxyOptions,
   TRPCQueryKeyWithoutPrefix,
   TRPCQueryKeyWithPrefix,
 } from "#lib/index.js";
@@ -119,7 +125,8 @@ describe("query key types", () => {
 });
 
 describe("setTRPCContext options", () => {
-  const _trpcClient = createTRPCClient<AppRouter>({
+  const _trpcClient = createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [httpBatchLink({ url: "http://localhost:3000" })],
   });
 
@@ -139,6 +146,28 @@ describe("setTRPCContext options", () => {
       trpcClient: typeof _trpcClient;
       keyPrefix: string;
     }>().toExtend<SetTRPCContextOptions<AppRouter, { keyPrefix: true }>>();
+  });
+
+  test("a client whose links type the call context fits", () => {
+    const client = createTRPCClient({
+      router: routerType<AppRouter>(),
+      links: [
+        retryLink({ retry: (opts) => opts.attempts <= 3 }),
+        httpBatchLink({ url: "http://localhost:3000" }),
+      ],
+    });
+    expectTypeOf(client.bluesky.post.byId.query)
+      .parameter(1)
+      .exclude<undefined>()
+      .toHaveProperty("context")
+      .not.toEqualTypeOf<Record<string, unknown> | undefined>();
+    expectTypeOf<{ trpcClient: typeof client }>().toExtend<
+      SetTRPCContextOptions<AppRouter>
+    >();
+    expectTypeOf<{
+      client: typeof client;
+      queryClient: QueryClient;
+    }>().toExtend<TRPCOptionsProxyOptions<AppRouter>>();
   });
 
   test("createTRPCContext types useTRPC with the feature flags", () => {

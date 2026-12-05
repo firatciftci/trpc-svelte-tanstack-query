@@ -65,8 +65,8 @@
   },
   "peerDependencies": {
     "@tanstack/svelte-query": "^6.4.7",
-    "@trpc/client": "^11.28.0",
-    "@trpc/server": "^11.28.0",
+    "@trpc/client": "^11.36.2",
+    "@trpc/server": "^11.36.2",
     "svelte": "^5.25.0",
     "typescript": ">=5.7.2"
   },

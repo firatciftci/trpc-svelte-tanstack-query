@@ -1,5 +1,5 @@
 import type { InfiniteData } from "@tanstack/svelte-query";
-import type { TRPCRequestOptions } from "@trpc/client";
+import type { OperationContext, TRPCRequestOptions } from "@trpc/client";
 
 export type WithRequired<TObj, TKey extends keyof TObj> = TObj & {
   [P in TKey]-?: TObj[P];
@@ -17,6 +17,21 @@ export type CoerceAsyncIterableToArray<T> =
 
 export type InferAsyncIterableYield<T> =
   T extends AsyncIterable<infer U> ? U : T;
+
+/**
+The `context` a procedure's calls take: what the client's links read, or anything when they don't type it.
+*/
+export type inferResolverDefContext<TDef> = TDef extends {
+  linkContext: infer $Context extends object;
+}
+  ? $Context
+  : Record<string, unknown>;
+
+/**
+A `context` that takes any field also takes what `OperationContext` is augmented with. A strict one stays as is.
+*/
+type withOperationContext<TContext extends object> =
+  string extends keyof TContext ? OperationContext & TContext : TContext;
 
 export type ResolverDef = {
   input: unknown;
@@ -43,12 +58,16 @@ export type TRPCInfiniteData<TInput, TOutput> = InfiniteData<
 >;
 
 /**
-tRPC options for a single query or mutation, passed as `trpc`.
+tRPC options for a single query or mutation, passed as `trpc`. `TLinkContext` is the `context` the client's links
+read, when it was created with `router: routerType<AppRouter>()`.
 */
-export interface TRPCSvelteRequestOptions extends Omit<
-  TRPCRequestOptions,
-  "signal"
-> {
+export interface TRPCSvelteRequestOptions<
+  TLinkContext extends object = Record<string, unknown>,
+> extends Omit<TRPCRequestOptions, "signal" | "context"> {
+  /**
+  Context for the links, such as a flag a `splitLink` reads.
+  */
+  context?: withOperationContext<TLinkContext>;
   /**
   Abort the request with the query's signal, for example when every observer of the query is destroyed.
   */
@@ -58,11 +77,13 @@ export interface TRPCSvelteRequestOptions extends Omit<
 /**
 Adds the `trpc` option to TanStack Query options.
 */
-export interface TRPCQueryBaseOptions {
+export interface TRPCQueryBaseOptions<
+  TLinkContext extends object = Record<string, unknown>,
+> {
   /**
   tRPC options for the request.
   */
-  trpc?: TRPCSvelteRequestOptions;
+  trpc?: TRPCSvelteRequestOptions<TLinkContext>;
 }
 
 /**
@@ -151,7 +172,7 @@ export type FeatureFlags = {
   keyPrefix: boolean;
 };
 
-export type OfFeatureFlags<T extends FeatureFlags> = T;
+type OfFeatureFlags<T extends FeatureFlags> = T;
 
 export type KeyPrefixOptions<TFeatureFlags extends FeatureFlags> =
   TFeatureFlags["keyPrefix"] extends true
