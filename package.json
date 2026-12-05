@@ -78,7 +78,7 @@
   "devDependencies": {
     "@antfu/eslint-config": "^10.0.0",
     "@arethetypeswrong/cli": "^0.18.5",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@sveltejs/adapter-node": "^6.0.6",
     "@sveltejs/kit": "^3.5.0",
     "@sveltejs/package": "^3.0.3",
@@ -99,7 +99,7 @@
     "eventsource": "^5.1.7",
     "knip": "^6.51.0",
     "oxfmt": "^0.81.0",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "publint": "^0.3.25",
     "superjson": "^2.2.7",
     "svelte": "^5.60.2",
