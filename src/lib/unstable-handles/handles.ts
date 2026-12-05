@@ -445,19 +445,15 @@ async function startEntry(
   }
 }
 
-function toEntryError(
-  key: string,
-  state: EntryState,
-  error: unknown,
-): CancelledError | TRPCEntryError {
-  if (error instanceof CancelledError) {
-    return error;
-  }
-  return new TRPCEntryError({
-    key,
-    path: readQueryKey(state.options.queryKey).path.join("."),
-    ...entryCause(error),
-  });
+function toEntryError(key: string, state: EntryState, error: unknown): unknown {
+  const cause = entryCause(error);
+  return cause == null
+    ? error
+    : new TRPCEntryError({
+        key,
+        path: readQueryKey(state.options.queryKey).path.join("."),
+        ...cause,
+      });
 }
 
 async function settleLoad(promise: Promise<unknown>): Promise<SettledLoad> {
@@ -726,8 +722,10 @@ export function isTRPCEntryError(error: unknown, procedure?: unknown): boolean {
 
 /**
 Starts every entry before it waits for any, so the order of the entries doesn't matter. Resolves to
-`[handles, data]` once every fetch and ensure entry has data. Rejects as soon as a fetch or ensure entry fails.
-Prefetch entries never make it reject.
+`[handles, data]` once every fetch and ensure entry has data. Rejects with a `TRPCEntryError` as soon as a fetch or
+ensure entry fails. Prefetch entries never make it reject. An error that isn't tRPC's, such as a cancelled query or a
+SvelteKit `redirect()` from the `ctx` of a proxy created with `router`, is rethrown as is, as `queryClient.query`
+does.
 
 Put TanStack Query's `skipToken` in place of an entry to start nothing for that key: its handle is `undefined`, and
 `data` has no key for it.
@@ -761,7 +759,8 @@ export async function loadHandles<
 /**
 Like `loadHandles()`, but it waits for every fetch and ensure entry to settle and never rejects because one failed.
 Resolves to `[handles, results]`: `results` has `{ status: "success", data }` or `{ status: "error", error }`, with a
-`TRPCEntryError`, for every fetch and ensure entry. A cancelled query still rejects.
+`TRPCEntryError`, for every fetch and ensure entry. An error that isn't tRPC's, such as a cancelled query or a SvelteKit
+`redirect()` from the proxy's `ctx`, still rejects, as it does with `loadHandles()`.
 */
 export async function loadHandlesSettled<
   TFeatureFlags extends FeatureFlags,

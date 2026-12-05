@@ -1,3 +1,4 @@
+import { error, isHttpError, isRedirect, redirect } from "@sveltejs/kit";
 import {
   CancelledError,
   defaultShouldDehydrateQuery,
@@ -7,7 +8,7 @@ import {
   skipToken,
 } from "@tanstack/svelte-query";
 import { TRPCClientError } from "@trpc/client";
-import { TRPCError } from "@trpc/server";
+import { initTRPC, TRPCError } from "@trpc/server";
 import { describe, expect, it, vi } from "vitest";
 import { createTRPCOptionsProxy } from "#lib/index.js";
 import {
@@ -264,6 +265,50 @@ describe("loading", () => {
         (error: unknown) => error instanceof CancelledError,
       );
     }
+  });
+
+  it("rethrows a SvelteKit redirect or error from the context as is, as queryClient.query does", async () => {
+    await using resource = ctx();
+    for (const [fail, matches] of [
+      [() => redirect(303, "/login"), isRedirect],
+      [() => error(401, "Sign in"), isHttpError],
+    ] as const) {
+      const queryClient = makeServerClient();
+      const trpc = createTRPCOptionsProxy({
+        router: resource.appRouter,
+        ctx: fail,
+        queryClient,
+      });
+      await expect(
+        queryClient.query(trpc.viewer.queryOptions()),
+      ).rejects.toSatisfy(matches);
+      for (const load of [loadHandles, loadHandlesSettled]) {
+        queryClient.clear();
+        await expect(
+          load(trpc, { viewer: ensureEntry(trpc.viewer) }),
+        ).rejects.toSatisfy(matches);
+      }
+    }
+  });
+
+  it("wraps a procedure's plain error, which tRPC turns into a TRPCError", async () => {
+    const t = initTRPC.create({ allowOutsideOfServer: true });
+    const queryClient = makeServerClient();
+    const trpc = createTRPCOptionsProxy({
+      router: t.router({
+        broken: t.procedure.query((): string => {
+          throw new Error("boom");
+        }),
+      }),
+      ctx: {},
+      queryClient,
+    });
+    await expect(
+      loadHandles(trpc, { broken: fetchEntry(trpc.broken) }),
+    ).rejects.toSatisfy(
+      (cause: unknown) =>
+        isTRPCEntryError(cause) && cause.code === "INTERNAL_SERVER_ERROR",
+    );
   });
 
   it("javaScript callers get a readable error for a value that is not a proxy", async () => {

@@ -3,10 +3,9 @@ import type {
   AnyTRPCRouter,
   TRPC_ERROR_CODE_KEY,
   TRPCDefaultErrorShape,
-  TRPCError,
 } from "@trpc/server";
 import { isTRPCClientError } from "@trpc/client";
-import { getTRPCErrorFromUnknown } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
 import type { FeatureFlags, ResolverDef } from "#lib/internals/types.js";
 import { isObject } from "#lib/internals/utils.js";
 
@@ -68,13 +67,19 @@ function codeOfShape(data: unknown): TRPC_ERROR_CODE_KEY | undefined {
   return typeof code === "string" ? (code as TRPC_ERROR_CODE_KEY) : undefined;
 }
 
-export function entryCause(error: unknown): {
-  cause: TRPCClientError<AnyTRPCRouter> | TRPCError;
-  code: TRPC_ERROR_CODE_KEY | undefined;
-} {
+export function entryCause(
+  error: unknown,
+):
+  | {
+      cause: TRPCClientError<AnyTRPCRouter> | TRPCError;
+      code: TRPC_ERROR_CODE_KEY | undefined;
+    }
+  | undefined {
   if (isTRPCClientError<AnyTRPCRouter>(error)) {
     return { cause: error, code: codeOfShape(error.data) };
   }
-  const cause = getTRPCErrorFromUnknown(error);
-  return { cause, code: cause.code };
+  if (error instanceof TRPCError) {
+    return { cause: error, code: error.code };
+  }
+  return undefined;
 }
