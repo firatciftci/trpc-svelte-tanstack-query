@@ -74,7 +74,7 @@ This package is a faithful port of that design for Svelte. It follows the React 
 npm install trpc-svelte-tanstack-query @tanstack/svelte-query @trpc/client @trpc/server
 ```
 
-Or with `pnpm add`, `yarn add`, or `bun add`. You need Svelte 5, TanStack Svelte Query 6.3.11 or later, and tRPC 11.28 or later. See [Compatibility](#compatibility).
+Or with `pnpm add`, `yarn add`, or `bun add`. You need Svelte 5, TanStack Svelte Query 6.4.7 or later, and tRPC 11.36.2 or later. See [Compatibility](#compatibility).
 
 ## Quick start
 
@@ -83,18 +83,22 @@ Or with `pnpm add`, `yarn add`, or `bun add`. You need Svelte 5, TanStack Svelte
 ```ts
 // src/lib/trpc.ts
 import type { AppRouter } from "$lib/server/router";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { createTRPCClient, httpBatchLink, routerType } from "@trpc/client";
 import { createTRPCContext } from "trpc-svelte-tanstack-query";
 
-export const { setTRPCContext, useTRPC, useTRPCClient } =
-  createTRPCContext<AppRouter>();
-
 export function createClient(fetch?: typeof globalThis.fetch) {
-  return createTRPCClient<AppRouter>({
+  return createTRPCClient({
+    router: routerType<AppRouter>(),
     links: [httpBatchLink({ url: "/api/trpc", fetch })],
   });
 }
+
+export const { setTRPCContext, useTRPC, useTRPCClient } = createTRPCContext({
+  client: createClient,
+});
 ```
+
+Passing `client` types the `context` you give in a `trpc` option from the client's links, such as `retryLink`'s `retry`, and `useTRPCClient()` returns that exact client. If you'd rather not import the client here, pass `router: routerType<AppRouter>()` instead.
 
 **2. Provide it in your root layout**, next to `QueryClientProvider`:
 
@@ -180,7 +184,7 @@ const user = createQuery(() =>
 
 A procedure that returns an async iterable is streamed into the query: `data` grows into an array as values arrive, and `fetchStatus` stays `fetching` until the stream ends.
 
-The same options work anywhere TanStack Query takes them, such as `queryClient.fetchQuery`, `queryClient.prefetchQuery`, or `createQueries`.
+The same options work anywhere TanStack Query takes them, such as `queryClient.query` or `createQueries`.
 
 ### Mutations
 
@@ -357,7 +361,10 @@ type Post = inferOutput<typeof trpc.post.byId>;
 To use several tRPC clients with one `QueryClient`, turn on the `keyPrefix` feature flag and give each context a prefix:
 
 ```ts
-export const billing = createTRPCContext<BillingRouter, { keyPrefix: true }>();
+export const billing = createTRPCContext({
+  router: routerType<BillingRouter>(),
+  keyPrefix: true,
+});
 
 billing.setTRPCContext({ trpcClient, queryClient, keyPrefix: "billing" });
 ```
@@ -414,6 +421,7 @@ Then prefetch with a client built on SvelteKit's `fetch`, so the response is inl
 
 ```ts
 // src/routes/posts/[id]/+page.ts
+import { noop } from "@tanstack/svelte-query";
 import { createTRPCOptionsProxy } from "trpc-svelte-tanstack-query";
 import { createClient } from "$lib/trpc";
 
@@ -423,9 +431,9 @@ export const load = async ({ fetch, parent, params }) => {
     client: createClient(fetch),
     queryClient,
   });
-  await queryClient.prefetchQuery(
-    trpc.post.byId.queryOptions({ id: params.id }),
-  );
+  await queryClient
+    .query(trpc.post.byId.queryOptions({ id: params.id }))
+    .catch(noop);
 };
 ```
 
@@ -494,15 +502,16 @@ Return `dehydrateUnsent(queryClient)` from the `load` function, and render the p
 
 ```ts
 // src/routes/posts/[id]/+page.server.ts
+import { noop } from "@tanstack/svelte-query";
 import { dehydrateUnsent } from "trpc-svelte-tanstack-query";
 
 export const load = async ({ locals: { queryClient, trpc }, params }) => {
-  await queryClient.prefetchQuery(
-    trpc.post.byId.queryOptions({ id: params.id }),
-  );
-  void queryClient.prefetchQuery(
-    trpc.post.comments.queryOptions({ id: params.id }),
-  );
+  await queryClient
+    .query(trpc.post.byId.queryOptions({ id: params.id }))
+    .catch(noop);
+  queryClient
+    .query(trpc.post.comments.queryOptions({ id: params.id }))
+    .catch(noop);
   return { id: params.id, dehydratedState: dehydrateUnsent(queryClient) };
 };
 ```
@@ -569,7 +578,7 @@ export const load = async ({ locals: { queryClient, trpc }, params }) => {
 </script>
 ```
 
-`prefetchEntry`, `fetchEntry`, and `ensureEntry` match the `QueryClient` methods they're named after, and each has an infinite query version. `loadHandlesSettled` returns errors as values instead of rejecting. tRPC's handles guide covers when to use each, and that applies here too. This API may change in any release, as it can in tRPC.
+The three differ in how they use the cache: `prefetchEntry` starts the query without waiting, `fetchEntry` waits for data that isn't stale, and `ensureEntry` uses cached data even when it's stale. It refetches stale data in the background and waits only when the cache has nothing. Each has an infinite query version. `loadHandlesSettled` returns errors as values instead of rejecting. tRPC's handles guide covers when to use each, which applies here too. This API may change in any release, as it can in tRPC.
 
 ### Where to load handles
 
@@ -669,32 +678,32 @@ Layout and page `load` functions run in parallel unless one of them calls `await
 
 ### `trpc-svelte-tanstack-query`
 
-| Export                                                     | Description                                                                                                                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createTRPCContext<TRouter, TFeatureFlags?>()`             | Returns `setTRPCContext`, `useTRPC`, and `useTRPCClient` for your router.                                                                                                                                    |
-| `setTRPCContext({ trpcClient, queryClient?, keyPrefix? })` | Provides the client to child components and returns the options proxy. Call it during component initialization.                                                                                              |
-| `useTRPC()`                                                | Returns the options proxy from context.                                                                                                                                                                      |
-| `useTRPCClient()`                                          | Returns the tRPC client from context.                                                                                                                                                                        |
-| `createTRPCOptionsProxy(options)`                          | Builds the options proxy without context. Pass `{ client, queryClient }` to call through a tRPC client, or `{ router, ctx, queryClient }` to call a router directly. Also takes `keyPrefix` and `overrides`. |
-| `createTRPCKeys<TRouter, TFeatureFlags?>(options?)`        | Builds the key and filter helpers without a tRPC client or `QueryClient`, for code outside components. Takes `keyPrefix`.                                                                                    |
-| `createSubscription(() => options)`                        | Runs a subscription for the lifetime of the calling component and returns its reactive state.                                                                                                                |
-| `dehydrateUnsent(queryClient)`                             | Dehydrates the queries and mutations that earlier calls haven't sent yet.                                                                                                                                    |
+| Export                                                                       | Description                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createTRPCContext(options)`, `createTRPCContext<TRouter, TFeatureFlags?>()` | Returns `setTRPCContext`, `useTRPC`, and `useTRPCClient`. Pass `{ router: routerType<AppRouter>() }`, or pass `{ client }` if you also want `trpc.context` and `useTRPCClient()` typed from the client's links. Add `keyPrefix: true` to turn on key prefixes. |
+| `setTRPCContext({ trpcClient, queryClient?, keyPrefix? })`                   | Provides the client to child components and returns the options proxy. Call it during component initialization.                                                                                                                                                |
+| `useTRPC()`                                                                  | Returns the options proxy from context.                                                                                                                                                                                                                        |
+| `useTRPCClient()`                                                            | Returns the tRPC client from context.                                                                                                                                                                                                                          |
+| `createTRPCOptionsProxy(options)`                                            | Builds the options proxy without context. Pass `{ client, queryClient }` to call through a tRPC client, or `{ router, ctx, queryClient }` to call a router directly. Also takes `keyPrefix` and `overrides`.                                                   |
+| `createTRPCKeys<TRouter, TFeatureFlags?>(options?)`                          | Builds the key and filter helpers without a tRPC client or `QueryClient`, for code outside components. Takes `keyPrefix`.                                                                                                                                      |
+| `createSubscription(() => options)`                                          | Runs a subscription for the lifetime of the calling component and returns its reactive state.                                                                                                                                                                  |
+| `dehydrateUnsent(queryClient)`                                               | Dehydrates the queries and mutations that earlier calls haven't sent yet.                                                                                                                                                                                      |
 
 ### Procedure and router helpers
 
-| Helper                                  | Available on                       | Returns                                                             |
-| --------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
-| `queryOptions(input, options?)`         | Queries                            | Options for `createQuery`, `fetchQuery`, `prefetchQuery`, and so on |
-| `queryKey(input?)`                      | Queries                            | The query key, tagged with the data type                            |
-| `queryFilter(input?, filters?)`         | Queries                            | A query filter for this procedure                                   |
-| `infiniteQueryOptions(input, options)`  | Queries whose input has a `cursor` | Options for `createInfiniteQuery` and `prefetchInfiniteQuery`       |
-| `infiniteQueryKey(input?)`              | Queries whose input has a `cursor` | The infinite query key                                              |
-| `infiniteQueryFilter(input?, filters?)` | Queries whose input has a `cursor` | A filter for this procedure's infinite queries                      |
-| `mutationOptions(options?)`             | Mutations                          | Options for `createMutation`                                        |
-| `mutationKey()`                         | Mutations                          | The mutation key                                                    |
-| `subscriptionOptions(input, options?)`  | Subscriptions                      | Options for `createSubscription`                                    |
-| `pathKey()`                             | Routers and queries                | A key that matches every query at or below this path                |
-| `pathFilter(filters?)`                  | Routers and queries                | The same, as a query filter                                         |
+| Helper                                  | Available on                       | Returns                                                           |
+| --------------------------------------- | ---------------------------------- | ----------------------------------------------------------------- |
+| `queryOptions(input, options?)`         | Queries                            | Options for `createQuery`, `queryClient.query`, and so on         |
+| `queryKey(input?)`                      | Queries                            | The query key, tagged with the data type                          |
+| `queryFilter(input?, filters?)`         | Queries                            | A query filter for this procedure                                 |
+| `infiniteQueryOptions(input, options)`  | Queries whose input has a `cursor` | Options for `createInfiniteQuery` and `queryClient.infiniteQuery` |
+| `infiniteQueryKey(input?)`              | Queries whose input has a `cursor` | The infinite query key                                            |
+| `infiniteQueryFilter(input?, filters?)` | Queries whose input has a `cursor` | A filter for this procedure's infinite queries                    |
+| `mutationOptions(options?)`             | Mutations                          | Options for `createMutation`                                      |
+| `mutationKey()`                         | Mutations                          | The mutation key                                                  |
+| `subscriptionOptions(input, options?)`  | Subscriptions                      | Options for `createSubscription`                                  |
+| `pathKey()`                             | Routers and queries                | A key that matches every query at or below this path              |
+| `pathFilter(filters?)`                  | Routers and queries                | The same, as a query filter                                       |
 
 <details>
 <summary>Running code after every mutation</summary>
@@ -702,7 +711,7 @@ Layout and page `load` functions run in parallel unless one of them calls `await
 `createTRPCOptionsProxy` takes an `overrides.mutations.onSuccess` hook that wraps every mutation's `onSuccess`. Use it to invalidate the whole cache after any mutation:
 
 ```ts
-const trpc = createTRPCOptionsProxy<AppRouter>({
+const trpc = createTRPCOptionsProxy({
   client,
   queryClient,
   overrides: {
@@ -724,7 +733,7 @@ const trpc = createTRPCOptionsProxy<AppRouter>({
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `loadHandles(trpc, entries)`                                         | Starts every entry at once and resolves to `[handles, data]`. Rejects with a `TRPCEntryError` as soon as a fetch or ensure entry fails. |
 | `loadHandlesSettled(trpc, entries)`                                  | Like `loadHandles`, but returns each entry's error as a value.                                                                          |
-| `prefetchEntry`, `fetchEntry`, `ensureEntry`                         | Describe a query to load, matching the `QueryClient` method of the same name.                                                           |
+| `prefetchEntry`, `fetchEntry`, `ensureEntry`                         | Describe a query to load: without waiting, waiting for data that isn't stale, or using cached data and refetching it if stale.          |
 | `prefetchInfiniteEntry`, `fetchInfiniteEntry`, `ensureInfiniteEntry` | The same for infinite queries.                                                                                                          |
 | `fromHandle(trpc, handle, options?)`                                 | Turns a handle back into query options for `createQuery`, or for `createInfiniteQuery` when you pass `getNextPageParam` in the options. |
 | `isTRPCEntryError(error, procedure?)`                                | Checks whether an error came from an entry, optionally from a given procedure, and narrows its type.                                    |
@@ -750,8 +759,8 @@ Everything else, including option names, query keys, and cache behavior, matches
 | Package                        | Supported versions |
 | ------------------------------ | ------------------ |
 | `svelte`                       | `^5.25.0`          |
-| `@tanstack/svelte-query`       | `^6.3.11`          |
-| `@trpc/client`, `@trpc/server` | `^11.28.0`         |
+| `@tanstack/svelte-query`       | `^6.4.7`           |
+| `@trpc/client`, `@trpc/server` | `^11.36.2`         |
 | `typescript` (optional)        | `>=5.7.2`          |
 
 The package ships ES modules only. CI runs the test suite against the latest versions and against the lowest supported versions of tRPC and TanStack Svelte Query.
